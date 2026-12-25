@@ -42,7 +42,7 @@ prefs = null
 vars = null
 texts = null
 
-settings ∈ Object of (Number ∪ String ∪ Boolean) = null
+settings ∈ Object of (Number ∪ String ∪ Boolean) ∪ Null = null
 settings_dir = ""
 | The letters' size now (Ctrl+Shift+= / -), in pixels; 0 until the window
 | opens at settings' font.size.
@@ -63,7 +63,7 @@ Organelles { from } =>
 
 UseOrganelles { from } =>
     emit Organelles { from = from } to this get linked
-    if linked ∈ Exception, return linked
+    if linked is Exception, return linked
     win = linked.window
     shells = linked.pty
     prefs = linked.fs
@@ -74,11 +74,11 @@ UseOrganelles { from } =>
     emit RenderUses { strings = linked.strings } to this
     return linked
 
-EuglenaHasBeenBorn { cell_name } =>
+EuglenaHasBeenBorn { cell_name, … } =>
     emit UseOrganelles { from = "." } to this get bundled
-    if bundled ∈ Exception
+    if bundled is Exception
         emit UseOrganelles { from = "organelles" } to this get checkout
-        if checkout ∈ Exception, return Failed { reason = "the organelles could not be linked: " + checkout.message }
+        if checkout is Exception, return Failed { reason = "the organelles could not be linked: " + checkout.message }
     emit Get { name = "CONSOLE_DIR", default = "" } to vars get chosen
     emit Get { name = "HOME", default = "/" } to vars get home
     start_dir = chosen.value
@@ -95,14 +95,14 @@ EuglenaHasBeenBorn { cell_name } =>
     if settings["font.family"] ≠ "", request = request + { font = settings["font.family"] }
     if settings["font.bold"] ≠ "", request = request + { bold_font = settings["font.bold"] }
     emit request to win get opened
-    if opened ∈ Exception, return Failed { reason = opened.message }
+    if opened is Exception, return Failed { reason = opened.message }
     wid = opened.id
     font_px = settings["font.size"]
     cols = opened.cols
     rows = opened.rows
     running = true
     emit NewTerminal { run = run_given.value, title = title_given.value } to this get first
-    if first ∈ Failed, return first
+    if first is Failed, return first
     emit Render to this
     return Alive { cell_name = cell_name }
 
@@ -126,14 +126,14 @@ ScreenOf =>
 
 | ── From the window ────────────────────────────────────────────────────
 
-Key { id, name, text, event } =>
+Key { id, name, text, event, … } =>
     if not running, return Ignored
     message = ""
     emit HandleKey { name = name, text = text, event = event } to this get handled
     emit Render to this
     return handled
 
-KeyReleased { name } =>
+KeyReleased { name, … } =>
     if running and term ≠ null, emit Type { id = term.id, name = name, text = "", event = "release" } to shells
     return Noted
 
@@ -143,11 +143,11 @@ Resize { id, cols as width, rows as height } =>
     emit Render to this
     return Resized
 
-CloseRequested { id } =>
+CloseRequested { id, … } =>
     emit Quit to this
     return Closing
 
-Focus { id, focused } =>
+Focus { id, focused, … } =>
     | End a held shortcut if the window loses the keyboard before key-up.
     if not focused and running and term ≠ null, emit Type { id = term.id, name = "escape", text = "", event = "release" } to shells
     return Noted
@@ -160,12 +160,12 @@ Mouse { id, kind, button, row, col, mods } =>
 
 | ── From the terminals ─────────────────────────────────────────────────
 
-TerminalOutput { id } =>
+TerminalOutput { id, … } =>
     if running, emit Render to this
     return Drawn
 
 | The terminal's program ended: the console closes with it.
-TerminalExited { id, code } =>
+TerminalExited { id, code, … } =>
     if term = null or id ≠ term.id, return Nothing
     emit Quit to this
     return Closed
@@ -195,7 +195,7 @@ Run { command } =>
     if command = "edit.copy", emit CopySelection to this
     if command = "edit.paste" and term ≠ null
         emit Paste {} to win get clip
-        if clip ∉ Exception and clip.text ≠ "", emit Paste { id = term.id, text = clip.text } to shells
+        if clip is not Exception and clip.text ≠ "", emit Paste { id = term.id, text = clip.text } to shells
     if command[0, 7) = "scroll.", emit ScrollBy { command = command } to this
     if command = "font.bigger" or command = "font.smaller" or command = "font.reset"
         if font_px = 0, font_px = settings["font.size"]
@@ -206,7 +206,7 @@ Run { command } =>
         if px < 6, px = 6
         if px > 96, px = 96
         emit Font { id = wid, size = px } to win get sized
-        if sized ∉ Exception, font_px = px
+        if sized is not Exception, font_px = px
     if command = "app.quit", emit Quit to this
     return Ran
 
@@ -236,7 +236,7 @@ NewTerminal { run, title } =>
     if runs, runs = run ≠ ""
     if runs, request = request + { command = "/bin/sh", args = ["-c", run] }
     emit request to shells get opened
-    if opened ∈ Exception
+    if opened is Exception
         message = "a terminal could not be opened: " + opened.message
         return Failed { reason = message }
     label = "Terminal"
@@ -297,17 +297,17 @@ CopySelection =>
     emit SelectedText { screen = last_screen, selection = selection } to this get chosen
     if chosen.text = "", return Nothing
     emit Copy { text = chosen.text } to win get copied
-    if copied ∈ Exception, message = "Copy: " + copied.message
+    if copied is Exception, message = "Copy: " + copied.message
     return Copied
 
 | ── Settings and keys ──────────────────────────────────────────────────
 
 SettingsAt { dir } =>
     emit Config { base_path = dir } to prefs get configured
-    if configured ∈ Exception
+    if configured is Exception
         message = "settings: " + configured.message
         settings_dir = dir
-    if configured ∉ Exception, settings_dir = configured.base_path
+    if configured is not Exception, settings_dir = configured.base_path
     emit LoadKeybindings to this
     emit LoadSettings to this get loaded
     return loaded
@@ -315,9 +315,9 @@ SettingsAt { dir } =>
 LoadKeybindings =>
     emit Exists { path = "keybindings.json" } to prefs get there
     text = null
-    if there ∉ Exception and there.is_file
+    if there is not Exception and there.is_file
         emit ReadFile { path = "keybindings.json" } to prefs get read
-        if read ∉ Exception, text = read.content
+        if read is not Exception, text = read.content
     emit ReadBindings { text = text } to this get table
     keytable = table
     if table.problem ≠ "", message = table.problem
@@ -326,9 +326,9 @@ LoadKeybindings =>
 LoadSettings =>
     emit Exists { path = "settings.json" } to prefs get there
     text = null
-    if there ∉ Exception and there.is_file
+    if there is not Exception and there.is_file
         emit ReadFile { path = "settings.json" } to prefs get read
-        if read ∉ Exception, text = read.content
+        if read is not Exception, text = read.content
     emit ReadSettings { text = text } to this get read_back
     settings = read_back.values
     if read_back.problem ≠ "", message = read_back.problem
@@ -348,7 +348,7 @@ ReadScreen =>
         emit Resize { id = term.id, cols = cols, rows = rows } to shells
         size_told = size
     emit Screen { id = term.id, scroll = scroll } to shells get screen
-    if screen ∈ Exception, return ScreenRead { screen = null }
+    if screen is Exception, return ScreenRead { screen = null }
     | Scrolled no further than there was.
     scroll = screen.scrolled
     return ScreenRead { screen = screen }

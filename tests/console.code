@@ -43,7 +43,7 @@ WaitFor { part, seconds } =>
         if later.value - started.value > seconds, return Is { yes = false }
 
 emit UseOrganelles { from = "organelles" } to this get lib
-assert lib ∈ Linked
+assert lib is Linked
 window_lib = lib.window
 strings_lib = lib.strings
 shells_lib = lib.pty
@@ -53,13 +53,13 @@ assert first_settings.values["font.size"] = 15 and first_settings.values["split.
 emit Setting { key = "terminal.shell", value = "/bin/sh" } to this
 
 emit Open { headless = true, cols = 60, rows = 12 } to window_lib get opened
-assert opened ∈ WindowOpened
+assert opened is WindowOpened
 window_id = opened.id
 emit Attach { window = opened.id, cols = opened.cols, rows = opened.rows } to this
 
 | A shell, typed into: its output is drawn.
 emit NewTerminal {} to this get made
-assert made ∈ Opened
+assert made is Opened
 emit HandleKey { name = "e", text = "e" } to this
 loop ch over ["c", "h", "o", " ", "h", "i", "-", "t", "h", "e", "r", "e"]
     emit HandleKey { name = ch, text = ch } to this
@@ -106,9 +106,9 @@ loop
     if alt_now.value - alt_at.value > 5, break
 assert on_alternate
 emit HandleKey { name = "ctrl+shift+up", text = "" } to this get passed
-assert passed ∈ Typed
+assert passed is Typed
 emit HandleKey { name = "shift+pageup", text = "" } to this get passed_page
-assert passed_page ∈ Typed
+assert passed_page is Typed
 loop ch over ["p", "r", "i", "n", "t", "f", " ", "'", "\\", "0", "3", "3", "[", "?", "1", "0", "4", "9", "l", "'"]
     emit HandleKey { name = ch, text = ch } to this
 emit HandleKey { name = "enter", text = "" } to this
@@ -150,7 +150,7 @@ assert checked.problem = "settings.json: using the default for font.size (6 to 9
 | `console -e program`: the terminal runs a program, not the shell, and
 | is called after it.
 emit NewTerminal { run = "printf 'ran-%s\\n' \$((40 + 2)); sleep 5", title = "demo" } to this get ran
-assert ran ∈ Opened
+assert ran is Opened
 emit Close { id = tid } to shells_lib
 emit WaitFor { part = "ran-42", seconds = 5 } to this get ran_shown
 assert ran_shown.yes
@@ -159,8 +159,8 @@ assert ran_state.term.label = "demo"
 
 | The terminal's program ends: the console closes.
 emit TerminalExited { id = tid, code = 0 } to this get not_ours
-assert not_ours ∈ Nothing
+assert not_ours is Nothing
 emit TerminalExited { id = ran.id, code = 0 } to this get ended
-assert ended ∈ Closed
+assert ended is Closed
 emit Close { id = ran.id } to shells_lib
 emit RemoveDir { path = "." } to config_lib
