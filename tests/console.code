@@ -15,35 +15,29 @@ strings_lib = null
 window_id = 0
 
 | Whether `part` is somewhere in `text`.
-Contains { text, part } =>
-    send Length { value = text } to core get { value as size }
-    send Length { value = part } to core get { value as want }
-    i = 0
-    loop
-        if i + want > size, break
-        if text[i, i + want) = part, return Is { yes = true }
-        i += 1
-    return Is { yes = false }
+Holds { text ∈ String, part ∈ String } =>
+    send Contains { value = text, search = part } to strings_lib get found
+    return Is { yes = found.value as Boolean }
 
 | The window's rows, as one text.
 Drawn {} =>
     send Render to this
     send Text { id = window_id } to window_lib get shown
     send Join { value = shown.rows, separator = "\n" } to strings_lib get joined
-    return Text { text = joined.value }
+    return Text { text = joined.value as String }
 
 | Waits (at most `seconds`) until the window shows `part`; whether it did.
-WaitFor { part, seconds } =>
+WaitFor { part ∈ String, seconds ∈ Number } =>
     send Timestamp {} to core get started
     loop
         send Drawn to this get now
-        send Contains { text = now.text, part = part } to this get found
+        send Holds { text = now.text, part = part } to this get found
         if found.yes, return Is { yes = true }
         send Timestamp {} to core get later
         if later.value - started.value > seconds, return Is { yes = false }
 
 send UseOrganelles { from = "organelles" } to this get lib
-assert lib is Linked
+assert lib ∈ Linked
 window_lib = lib.window
 strings_lib = lib.strings
 shells_lib = lib.pty
@@ -53,13 +47,13 @@ assert first_settings.values["font.size"] = 15 and first_settings.values["split.
 send Setting { key = "terminal.shell", value = "/bin/sh" } to this
 
 send Open { headless = true, cols = 60, rows = 12 } to window_lib get opened
-assert opened is WindowOpened
-window_id = opened.id
-send Attach { window = opened.id, cols = opened.cols, rows = opened.rows } to this
+assert opened ∈ WindowOpened
+window_id = opened.id as Number
+send Attach { window = window_id, cols = opened.cols as Number, rows = opened.rows as Number } to this
 
 | A shell, typed into: its output is drawn.
 send NewTerminal {} to this get made
-assert made is Opened
+assert made ∈ Opened
 send HandleKey { name = "e", text = "e" } to this
 loop ch over ["c", "h", "o", " ", "h", "i", "-", "t", "h", "e", "r", "e"]
     send HandleKey { name = ch, text = ch } to this
@@ -69,7 +63,7 @@ assert echoed.yes
 
 | No tabs, no splits: their keys reach the program.
 send State to this get one_terminal
-assert one_terminal.term.id = made.id
+assert one_terminal.term ≠ null and one_terminal.term.id = made.id
 send ReadBindings { text = null } to this get defaults_only
 assert defaults_only.keys["ctrl+shift+t"] = null and defaults_only.keys["ctrl+shift+d"] = null and defaults_only.keys["ctrl+shift+left"] = null
 
@@ -81,12 +75,12 @@ send WaitFor { part = "\n40 ", seconds = 5 } to this get counted
 assert counted.yes
 send HandleKey { name = "shift+pageup", text = "" } to this
 send Drawn to this get scrolled
-send Contains { text = scrolled.text, part = "lines back" } to this get marked
+send Holds { text = scrolled.text, part = "lines back" } to this get marked
 assert marked.yes
 | A key goes to the shell, and brings the live screen back.
 send HandleKey { name = "space", text = " " } to this
 send Drawn to this get live
-send Contains { text = live.text, part = "lines back" } to this get still_marked
+send Holds { text = live.text, part = "lines back" } to this get still_marked
 assert not still_marked.yes
 
 | A program on the alternate screen (an editor, the ide) has no
@@ -106,9 +100,9 @@ loop
     if alt_now.value - alt_at.value > 5, break
 assert on_alternate
 send HandleKey { name = "ctrl+shift+up", text = "" } to this get passed
-assert passed is Typed
+assert passed ∈ Typed
 send HandleKey { name = "shift+pageup", text = "" } to this get passed_page
-assert passed_page is Typed
+assert passed_page ∈ Typed
 loop ch over ["p", "r", "i", "n", "t", "f", " ", "'", "\\", "0", "3", "3", "[", "?", "1", "0", "4", "9", "l", "'"]
     send HandleKey { name = ch, text = ch } to this
 send HandleKey { name = "enter", text = "" } to this
@@ -121,6 +115,7 @@ assert at_cell.at ≠ null
 send Hit { row = 50, col = 5 } to this get outside
 assert outside.at = null
 send ScreenOf to this get last_screen
+assert last_screen.screen ≠ null
 send SelectedText { screen = last_screen.screen, selection = { anchor = { row = 0, col = 0 }, head = { row = 0, col = 200 } } } to this get picked
 assert picked.text ≠ ""
 
@@ -150,17 +145,16 @@ assert checked.problem = "settings.json: using the default for font.size (6 to 9
 | `console -e program`: the terminal runs a program, not the shell, and
 | is called after it.
 send NewTerminal { run = "printf 'ran-%s\\n' \$((40 + 2)); sleep 5", title = "demo" } to this get ran
-assert ran is Opened
+assert ran ∈ Opened
 send Close { id = tid } to shells_lib
 send WaitFor { part = "ran-42", seconds = 5 } to this get ran_shown
 assert ran_shown.yes
 send State to this get ran_state
-assert ran_state.term.label = "demo"
+assert ran_state.term ≠ null and ran_state.term.label = "demo"
 
 | The terminal's program ends: the console closes.
 send TerminalExited { id = tid, code = 0 } to this get not_ours
-assert not_ours is Nothing
+assert not_ours ∈ Nothing
 send TerminalExited { id = ran.id, code = 0 } to this get ended
-assert ended is Closed
-send Close { id = ran.id } to shells_lib
+assert ended ∈ Closed
 send RemoveDir { path = "." } to config_lib

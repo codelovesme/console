@@ -12,6 +12,22 @@
 | terminal, which passes it on the way its program asked for keys. Then the
 | window is drawn again.
 
+type Settings = Object of (Number ∪ String)
+type Cell = { row ∈ Number, col ∈ Number }
+type Selection = { anchor ∈ Cell, head ∈ Cell, dragging ∈ Boolean, … }
+type TerminalScreen = {
+    lines ∈ Array of Array of { text ∈ String, … }
+    cursor_row ∈ Number
+    cursor_col ∈ Number
+    cursor_visible ∈ Boolean
+    scrolled ∈ Number
+    title ∈ String
+    alternate ∈ Boolean
+    mouse ∈ String
+    …
+}
+type Keytable = { keys ∈ Object, prefixes ∈ Object, … }
+
 | The window, and its size in cells.
 wid = 0
 cols = 110
@@ -20,16 +36,16 @@ running = false
 
 | The terminal: `{ id, label }` — its label what its program calls
 | itself — or null before it opens.
-term = null
+term ∈ { id ∈ Number, label ∈ String } ∪ Null = null
 | How far back it is scrolled, and the size it was last told.
 scroll = 0
 size_told = ""
 | What it showed last (for copying a selection, and to know whether its
 | program is on the alternate screen).
-last_screen = null
+last_screen ∈ TerminalScreen ∪ Null = null
 | A selection being made or made: `{ id, anchor, head, dragging }`, cells in the
 | terminal's body.
-selection = null
+selection ∈ Selection ∪ Null = null
 chord = ""
 
 | Where the console was started: new terminals begin there.
@@ -42,17 +58,17 @@ prefs = null
 vars = null
 texts = null
 
-settings ∈ Object of (Number ∪ String ∪ Boolean) ∪ Null = null
+settings ∈ Settings = {}
 settings_dir = ""
 | The letters' size now (Ctrl+Shift+= / -), in pixels; 0 until the window
 | opens at settings' font.size.
 font_px = 0
-keytable = null
+keytable ∈ Keytable = { keys = {}, prefixes = {} }
 message = ""
 
 | Links the organelles from the folder `from`: `.` in a release bundle
 | (bin/console starts it there), `organelles` in a checkout.
-Organelles { from } =>
+Organelles { from ∈ String } =>
     link from + "/window.so" as window_at
     link from + "/pty.so" as pty_at
     link from + "/fs.so" as fs_at
@@ -61,9 +77,9 @@ Organelles { from } =>
     link from + "/env.so" as env_at
     return Linked { window = window_at, pty = pty_at, fs = fs_at, json = json_at, strings = strings_at, env = env_at }
 
-UseOrganelles { from } =>
+UseOrganelles { from ∈ String } =>
     send Organelles { from = from } to this get linked
-    if linked is Exception, return linked
+    if linked ∈ Exception, return linked
     win = linked.window
     shells = linked.pty
     prefs = linked.fs
@@ -74,41 +90,42 @@ UseOrganelles { from } =>
     send RenderUses { strings = linked.strings } to this
     return linked
 
-EuglenaHasBeenBorn { cell_name, … } =>
+EuglenaHasBeenBorn { cell_name ∈ String, … } =>
     send UseOrganelles { from = "." } to this get bundled
-    if bundled is Exception
+    if bundled ∈ Exception
         send UseOrganelles { from = "organelles" } to this get checkout
-        if checkout is Exception, return Failed { reason = "the organelles could not be linked: " + checkout.message }
+        if checkout ∈ Exception, return Failed { reason = "the organelles could not be linked: " + checkout.message }
     send Get { name = "CONSOLE_DIR", default = "" } to vars get chosen
     send Get { name = "HOME", default = "/" } to vars get home
-    start_dir = chosen.value
-    if start_dir = "", start_dir = home.value
+    home_dir = home.value as String
+    start_dir = chosen.value as String
+    if start_dir = "", start_dir = home_dir
     | `console -e program …` (bin/console): the first terminal runs that
     | instead of the shell, and is called after it.
     send Get { name = "CONSOLE_RUN", default = "" } to vars get run_given
     send Get { name = "CONSOLE_TITLE", default = "" } to vars get title_given
     send Get { name = "XDG_CONFIG_HOME", default = "" } to vars get xdg
-    config = xdg.value
-    if config = "", config = home.value + "/.config"
+    config = xdg.value as String
+    if config = "", config = home_dir + "/.config"
     send SettingsAt { dir = config + "/codelovesme-console" } to this
     request = Open { title = "console", cols = settings["window.cols"], rows = settings["window.rows"], font_size = settings["font.size"] }
     if settings["font.family"] ≠ "", request = request + { font = settings["font.family"] }
     if settings["font.bold"] ≠ "", request = request + { bold_font = settings["font.bold"] }
     send request to win get opened
-    if opened is Exception, return Failed { reason = opened.message }
-    wid = opened.id
-    font_px = settings["font.size"]
-    cols = opened.cols
-    rows = opened.rows
+    if opened ∈ Exception, return Failed { reason = opened.message }
+    wid = opened.id as Number
+    font_px = settings["font.size"] as Number
+    cols = opened.cols as Number
+    rows = opened.rows as Number
     running = true
-    send NewTerminal { run = run_given.value, title = title_given.value } to this get first
-    if first is Failed, return first
+    send NewTerminal { run = run_given.value as String, title = title_given.value as String } to this get first
+    if first ∈ Failed, return first
     send Render to this
     return Alive { cell_name = cell_name }
 
 | A window made elsewhere, `cols` × `rows`, drawn on from now on (the
 | tests give one that draws into memory).
-Attach { window, cols as width, rows as height } =>
+Attach { window ∈ Number, cols ∈ Number as width, rows ∈ Number as height } =>
     wid = window
     cols = width
     rows = height
@@ -116,7 +133,7 @@ Attach { window, cols as width, rows as height } =>
     return Attached
 
 | One setting changed for this run.
-Setting { key, value } =>
+Setting { key ∈ String, value ∈ Number ∪ String } =>
     settings = settings + { "$key" = value }
     return Set
 
@@ -126,33 +143,33 @@ ScreenOf =>
 
 | ── From the window ────────────────────────────────────────────────────
 
-Key { id, name, text, event, … } =>
+Key { id ∈ Number, name ∈ String, text ∈ String, event ∈ String, … } =>
     if not running, return Ignored
     message = ""
     send HandleKey { name = name, text = text, event = event } to this get handled
     send Render to this
     return handled
 
-KeyReleased { name, … } =>
+KeyReleased { name ∈ String, … } =>
     if running and term ≠ null, send Type { id = term.id, name = name, text = "", event = "release" } to shells
     return Noted
 
-Resize { id, cols as width, rows as height } =>
+Resize { id ∈ Number, cols ∈ Number as width, rows ∈ Number as height } =>
     cols = width
     rows = height
     send Render to this
     return Resized
 
-CloseRequested { id, … } =>
+CloseRequested { id ∈ Number, … } =>
     send Quit to this
     return Closing
 
-Focus { id, focused, … } =>
+Focus { id ∈ Number, focused ∈ Boolean, … } =>
     | End a held shortcut if the window loses the keyboard before key-up.
     if not focused and running and term ≠ null, send Type { id = term.id, name = "escape", text = "", event = "release" } to shells
     return Noted
 
-Mouse { id, kind, button, row, col, mods } =>
+Mouse { id ∈ Number, kind ∈ String, button ∈ Number, row ∈ Number, col ∈ Number, … } =>
     if not running, return Ignored
     send HandleMouse { kind = kind, button = button, row = row, col = col } to this get handled
     send Render to this
@@ -160,12 +177,12 @@ Mouse { id, kind, button, row, col, mods } =>
 
 | ── From the terminals ─────────────────────────────────────────────────
 
-TerminalOutput { id, … } =>
+TerminalOutput { id ∈ Number, … } =>
     if running, send Render to this
     return Drawn
 
 | The terminal's program ended: the console closes with it.
-TerminalExited { id, code, … } =>
+TerminalExited { id ∈ Number, code ∈ Number, … } =>
     if term = null or id ≠ term.id, return Nothing
     send Quit to this
     return Closed
@@ -175,11 +192,11 @@ TerminalExited { id, code, … } =>
 | A bound command runs; any other key goes to the terminal, which is
 | brought back to its live screen. A program on the alternate screen (an
 | editor, the ide) has no scrollback: the scroll keys are its own.
-HandleKey { name, text, event } =>
+HandleKey { name ∈ String, text ∈ String, event ∈ String ∪ Null } =>
     send Keymap { name = name, pending = chord, table = keytable } to this get bound
     chord = bound.pending
     if chord ≠ "", return Waiting
-    command = bound.command
+    command = bound.command as String ∪ Null
     if command ≠ null and command[0, 7) = "scroll." and last_screen ≠ null and last_screen.alternate = true, command = null
     if command ≠ null
         send Run { command = command } to this
@@ -191,27 +208,28 @@ HandleKey { name, text, event } =>
     return Typed
 
 | A command, from a key.
-Run { command } =>
+Run { command ∈ String } =>
     if command = "edit.copy", send CopySelection to this
     if command = "edit.paste" and term ≠ null
         send Paste {} to win get clip
-        if clip is not Exception and clip.text ≠ "", send Paste { id = term.id, text = clip.text } to shells
+        if clip ∉ Exception and clip.text ≠ "", send Paste { id = term.id, text = clip.text } to shells
     if command[0, 7) = "scroll.", send ScrollBy { command = command } to this
     if command = "font.bigger" or command = "font.smaller" or command = "font.reset"
-        if font_px = 0, font_px = settings["font.size"]
+        normal = settings["font.size"] as Number
+        if font_px = 0, font_px = normal
         px = font_px
         if command = "font.bigger", px = px + 1
         if command = "font.smaller", px = px - 1
-        if command = "font.reset", px = settings["font.size"]
+        if command = "font.reset", px = normal
         if px < 6, px = 6
         if px > 96, px = 96
         send Font { id = wid, size = px } to win get sized
-        if sized is not Exception, font_px = px
+        if sized ∉ Exception, font_px = px
     if command = "app.quit", send Quit to this
     return Ran
 
 | The terminal scrolled back or forward (the command says how far).
-ScrollBy { command } =>
+ScrollBy { command ∈ String } =>
     at = scroll
     page = rows - 2
     if page < 1, page = 1
@@ -228,23 +246,22 @@ ScrollBy { command } =>
 | The terminal, running the shell (settings: terminal.shell) in the folder
 | the console started in — or, when `run` is given (a shell command line),
 | running that, called `title`.
-NewTerminal { run, title } =>
+NewTerminal { run ∈ String ∪ Null, title ∈ String ∪ Null } =>
     request = Open { cols = cols, rows = rows, cwd = start_dir, scrollback = settings["terminal.scrollback"] }
     shell = settings["terminal.shell"]
     if shell ≠ "", request = request + { command = shell }
-    runs = run ∈ String
-    if runs, runs = run ≠ ""
+    runs = run ≠ null and run ≠ ""
     if runs, request = request + { command = "/bin/sh", args = ["-c", run] }
     send request to shells get opened
-    if opened is Exception
+    if opened ∈ Exception
         message = "a terminal could not be opened: " + opened.message
         return Failed { reason = message }
     label = "Terminal"
-    if runs and title ∈ String and title ≠ "", label = title
-    term = { id = opened.id, label = label }
+    if runs and title ≠ null and title ≠ "", label = title
+    term = { id = opened.id as Number, label = label }
     scroll = 0
     size_told = ""
-    return Opened { id = opened.id }
+    return Opened { id = term.id }
 
 Quit =>
     running = false
@@ -255,14 +272,14 @@ Quit =>
 | ── The mouse ──────────────────────────────────────────────────────────
 
 | Where (`row`, `col`) is in the terminal: the cell, or null outside it.
-Hit { row, col } =>
+Hit { row ∈ Number, col ∈ Number } =>
     if row < 0 or col < 0 or row ≥ rows or col ≥ cols, return Hit { at = null }
     return Hit { at = { row = row, col = col } }
 
 | In a terminal whose program asked for the mouse, the mouse goes to it;
 | otherwise the wheel scrolls back and a drag selects (and copies, on
 | release).
-HandleMouse { kind, button, row, col } =>
+HandleMouse { kind ∈ String, button ∈ Number, row ∈ Number, col ∈ Number } =>
     if term = null, return Nothing
     send Hit { row = row, col = col } to this get hit
     if selection ≠ null and selection.dragging and kind = "drag" and hit.at ≠ null
@@ -297,38 +314,38 @@ CopySelection =>
     send SelectedText { screen = last_screen, selection = selection } to this get chosen
     if chosen.text = "", return Nothing
     send Copy { text = chosen.text } to win get copied
-    if copied is Exception, message = "Copy: " + copied.message
+    if copied ∈ Exception, message = "Copy: " + copied.message
     return Copied
 
 | ── Settings and keys ──────────────────────────────────────────────────
 
-SettingsAt { dir } =>
+SettingsAt { dir ∈ String } =>
     send Config { base_path = dir } to prefs get configured
-    if configured is Exception
+    if configured ∈ Exception
         message = "settings: " + configured.message
         settings_dir = dir
-    if configured is not Exception, settings_dir = configured.base_path
+    if configured ∉ Exception, settings_dir = configured.base_path as String
     send LoadKeybindings to this
     send LoadSettings to this get loaded
     return loaded
 
 LoadKeybindings =>
+    text ∈ String ∪ Null = null
     send Exists { path = "keybindings.json" } to prefs get there
-    text = null
-    if there is not Exception and there.is_file
+    if there ∉ Exception and there.is_file = true
         send ReadFile { path = "keybindings.json" } to prefs get read
-        if read is not Exception, text = read.content
+        if read ∉ Exception, text = read.content as String
     send ReadBindings { text = text } to this get table
     keytable = table
     if table.problem ≠ "", message = table.problem
     return table
 
 LoadSettings =>
+    text ∈ String ∪ Null = null
     send Exists { path = "settings.json" } to prefs get there
-    text = null
-    if there is not Exception and there.is_file
+    if there ∉ Exception and there.is_file = true
         send ReadFile { path = "settings.json" } to prefs get read
-        if read is not Exception, text = read.content
+        if read ∉ Exception, text = read.content as String
     send ReadSettings { text = text } to this get read_back
     settings = read_back.values
     if read_back.problem ≠ "", message = read_back.problem
@@ -347,8 +364,9 @@ ReadScreen =>
     if size_told ≠ size and cols > 0 and rows > 0
         send Resize { id = term.id, cols = cols, rows = rows } to shells
         size_told = size
-    send Screen { id = term.id, scroll = scroll } to shells get screen
-    if screen is Exception, return ScreenRead { screen = null }
+    send Screen { id = term.id, scroll = scroll } to shells get answer
+    if answer ∈ Exception, return ScreenRead { screen = null }
+    screen = answer as TerminalScreen
     | Scrolled no further than there was.
     scroll = screen.scrolled
     return ScreenRead { screen = screen }
@@ -359,7 +377,7 @@ Render =>
     if read.screen ≠ null
         last_screen = read.screen
         | Called after what its program calls itself.
-        if read.screen.title ≠ "", term = term + { label = read.screen.title }
+        if term ≠ null and read.screen.title ≠ "", term = term + { label = read.screen.title }
     send State to this get state
     send Frame { state = state, screen = read.screen } to this get frame
     send Draw { id = wid, overlays = frame.overlays, cursor_row = frame.cursor_row, cursor_col = frame.cursor_col } to win
