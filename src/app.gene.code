@@ -265,7 +265,12 @@ NewTerminal { run ∈ String ∪ Null, title ∈ String ∪ Null } =>
 
 Quit =>
     running = false
-    if term ≠ null, send Close { id = term.id } to shells
+    shell = term
+    term = null
+    if shell ≠ null
+        | One whose program ended is closed already.
+        send Close { id = shell.id } to shells get closed
+        if closed ∈ Exception, shell = null
     send Close { id = wid } to win
     return Quitting
 
