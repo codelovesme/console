@@ -62,48 +62,48 @@ Organelles { from } =>
     return Linked { window = window_at, pty = pty_at, fs = fs_at, json = json_at, strings = strings_at, env = env_at }
 
 UseOrganelles { from } =>
-    emit Organelles { from = from } to this get linked
+    send Organelles { from = from } to this get linked
     if linked is Exception, return linked
     win = linked.window
     shells = linked.pty
     prefs = linked.fs
     vars = linked.env
     texts = linked.strings
-    emit SettingsUses { json = linked.json } to this
-    emit KeysUses { json = linked.json, strings = linked.strings } to this
-    emit RenderUses { strings = linked.strings } to this
+    send SettingsUses { json = linked.json } to this
+    send KeysUses { json = linked.json, strings = linked.strings } to this
+    send RenderUses { strings = linked.strings } to this
     return linked
 
 EuglenaHasBeenBorn { cell_name, … } =>
-    emit UseOrganelles { from = "." } to this get bundled
+    send UseOrganelles { from = "." } to this get bundled
     if bundled is Exception
-        emit UseOrganelles { from = "organelles" } to this get checkout
+        send UseOrganelles { from = "organelles" } to this get checkout
         if checkout is Exception, return Failed { reason = "the organelles could not be linked: " + checkout.message }
-    emit Get { name = "CONSOLE_DIR", default = "" } to vars get chosen
-    emit Get { name = "HOME", default = "/" } to vars get home
+    send Get { name = "CONSOLE_DIR", default = "" } to vars get chosen
+    send Get { name = "HOME", default = "/" } to vars get home
     start_dir = chosen.value
     if start_dir = "", start_dir = home.value
     | `console -e program …` (bin/console): the first terminal runs that
     | instead of the shell, and is called after it.
-    emit Get { name = "CONSOLE_RUN", default = "" } to vars get run_given
-    emit Get { name = "CONSOLE_TITLE", default = "" } to vars get title_given
-    emit Get { name = "XDG_CONFIG_HOME", default = "" } to vars get xdg
+    send Get { name = "CONSOLE_RUN", default = "" } to vars get run_given
+    send Get { name = "CONSOLE_TITLE", default = "" } to vars get title_given
+    send Get { name = "XDG_CONFIG_HOME", default = "" } to vars get xdg
     config = xdg.value
     if config = "", config = home.value + "/.config"
-    emit SettingsAt { dir = config + "/codelovesme-console" } to this
+    send SettingsAt { dir = config + "/codelovesme-console" } to this
     request = Open { title = "console", cols = settings["window.cols"], rows = settings["window.rows"], font_size = settings["font.size"] }
     if settings["font.family"] ≠ "", request = request + { font = settings["font.family"] }
     if settings["font.bold"] ≠ "", request = request + { bold_font = settings["font.bold"] }
-    emit request to win get opened
+    send request to win get opened
     if opened is Exception, return Failed { reason = opened.message }
     wid = opened.id
     font_px = settings["font.size"]
     cols = opened.cols
     rows = opened.rows
     running = true
-    emit NewTerminal { run = run_given.value, title = title_given.value } to this get first
+    send NewTerminal { run = run_given.value, title = title_given.value } to this get first
     if first is Failed, return first
-    emit Render to this
+    send Render to this
     return Alive { cell_name = cell_name }
 
 | A window made elsewhere, `cols` × `rows`, drawn on from now on (the
@@ -129,45 +129,45 @@ ScreenOf =>
 Key { id, name, text, event, … } =>
     if not running, return Ignored
     message = ""
-    emit HandleKey { name = name, text = text, event = event } to this get handled
-    emit Render to this
+    send HandleKey { name = name, text = text, event = event } to this get handled
+    send Render to this
     return handled
 
 KeyReleased { name, … } =>
-    if running and term ≠ null, emit Type { id = term.id, name = name, text = "", event = "release" } to shells
+    if running and term ≠ null, send Type { id = term.id, name = name, text = "", event = "release" } to shells
     return Noted
 
 Resize { id, cols as width, rows as height } =>
     cols = width
     rows = height
-    emit Render to this
+    send Render to this
     return Resized
 
 CloseRequested { id, … } =>
-    emit Quit to this
+    send Quit to this
     return Closing
 
 Focus { id, focused, … } =>
     | End a held shortcut if the window loses the keyboard before key-up.
-    if not focused and running and term ≠ null, emit Type { id = term.id, name = "escape", text = "", event = "release" } to shells
+    if not focused and running and term ≠ null, send Type { id = term.id, name = "escape", text = "", event = "release" } to shells
     return Noted
 
 Mouse { id, kind, button, row, col, mods } =>
     if not running, return Ignored
-    emit HandleMouse { kind = kind, button = button, row = row, col = col } to this get handled
-    emit Render to this
+    send HandleMouse { kind = kind, button = button, row = row, col = col } to this get handled
+    send Render to this
     return handled
 
 | ── From the terminals ─────────────────────────────────────────────────
 
 TerminalOutput { id, … } =>
-    if running, emit Render to this
+    if running, send Render to this
     return Drawn
 
 | The terminal's program ended: the console closes with it.
 TerminalExited { id, code, … } =>
     if term = null or id ≠ term.id, return Nothing
-    emit Quit to this
+    send Quit to this
     return Closed
 
 | ── Keys ───────────────────────────────────────────────────────────────
@@ -176,27 +176,27 @@ TerminalExited { id, code, … } =>
 | brought back to its live screen. A program on the alternate screen (an
 | editor, the ide) has no scrollback: the scroll keys are its own.
 HandleKey { name, text, event } =>
-    emit Keymap { name = name, pending = chord, table = keytable } to this get bound
+    send Keymap { name = name, pending = chord, table = keytable } to this get bound
     chord = bound.pending
     if chord ≠ "", return Waiting
     command = bound.command
     if command ≠ null and command[0, 7) = "scroll." and last_screen ≠ null and last_screen.alternate = true, command = null
     if command ≠ null
-        emit Run { command = command } to this
+        send Run { command = command } to this
         return Ran
     if term = null, return Nothing
     scroll = 0
     selection = null
-    emit Type { id = term.id, name = name, text = text, event = event } to shells
+    send Type { id = term.id, name = name, text = text, event = event } to shells
     return Typed
 
 | A command, from a key.
 Run { command } =>
-    if command = "edit.copy", emit CopySelection to this
+    if command = "edit.copy", send CopySelection to this
     if command = "edit.paste" and term ≠ null
-        emit Paste {} to win get clip
-        if clip is not Exception and clip.text ≠ "", emit Paste { id = term.id, text = clip.text } to shells
-    if command[0, 7) = "scroll.", emit ScrollBy { command = command } to this
+        send Paste {} to win get clip
+        if clip is not Exception and clip.text ≠ "", send Paste { id = term.id, text = clip.text } to shells
+    if command[0, 7) = "scroll.", send ScrollBy { command = command } to this
     if command = "font.bigger" or command = "font.smaller" or command = "font.reset"
         if font_px = 0, font_px = settings["font.size"]
         px = font_px
@@ -205,9 +205,9 @@ Run { command } =>
         if command = "font.reset", px = settings["font.size"]
         if px < 6, px = 6
         if px > 96, px = 96
-        emit Font { id = wid, size = px } to win get sized
+        send Font { id = wid, size = px } to win get sized
         if sized is not Exception, font_px = px
-    if command = "app.quit", emit Quit to this
+    if command = "app.quit", send Quit to this
     return Ran
 
 | The terminal scrolled back or forward (the command says how far).
@@ -235,7 +235,7 @@ NewTerminal { run, title } =>
     runs = run ∈ String
     if runs, runs = run ≠ ""
     if runs, request = request + { command = "/bin/sh", args = ["-c", run] }
-    emit request to shells get opened
+    send request to shells get opened
     if opened is Exception
         message = "a terminal could not be opened: " + opened.message
         return Failed { reason = message }
@@ -248,8 +248,8 @@ NewTerminal { run, title } =>
 
 Quit =>
     running = false
-    if term ≠ null, emit Close { id = term.id } to shells
-    emit Close { id = wid } to win
+    if term ≠ null, send Close { id = term.id } to shells
+    send Close { id = wid } to win
     return Quitting
 
 | ── The mouse ──────────────────────────────────────────────────────────
@@ -264,7 +264,7 @@ Hit { row, col } =>
 | release).
 HandleMouse { kind, button, row, col } =>
     if term = null, return Nothing
-    emit Hit { row = row, col = col } to this get hit
+    send Hit { row = row, col = col } to this get hit
     if selection ≠ null and selection.dragging and kind = "drag" and hit.at ≠ null
         selection = selection + { head = hit.at }
         return Selecting
@@ -273,18 +273,18 @@ HandleMouse { kind, button, row, col } =>
         if selection.anchor = selection.head
             selection = null
             return Clicked
-        emit CopySelection to this
+        send CopySelection to this
         return Selected
     if hit.at = null, return Nothing
     wants = last_screen ≠ null and last_screen.mouse ≠ "none" and last_screen.scrolled = 0
     if wants
-        emit Mouse { id = term.id, kind = kind, button = button, row = hit.at.row, col = hit.at.col } to shells
+        send Mouse { id = term.id, kind = kind, button = button, row = hit.at.row, col = hit.at.col } to shells
         return Sent
     if kind = "wheel"
         command = "scroll.lineUp"
         if button = 1, command = "scroll.lineDown"
         loop n over [1, 2, 3]
-            emit ScrollBy { command = command } to this
+            send ScrollBy { command = command } to this
         return Scrolled
     if kind = "press" and button = 0
         selection = { anchor = hit.at, head = hit.at, dragging = true }
@@ -294,42 +294,42 @@ HandleMouse { kind, button, row, col } =>
 | The selection's text onto the desktop's clipboard.
 CopySelection =>
     if selection = null or last_screen = null, return Nothing
-    emit SelectedText { screen = last_screen, selection = selection } to this get chosen
+    send SelectedText { screen = last_screen, selection = selection } to this get chosen
     if chosen.text = "", return Nothing
-    emit Copy { text = chosen.text } to win get copied
+    send Copy { text = chosen.text } to win get copied
     if copied is Exception, message = "Copy: " + copied.message
     return Copied
 
 | ── Settings and keys ──────────────────────────────────────────────────
 
 SettingsAt { dir } =>
-    emit Config { base_path = dir } to prefs get configured
+    send Config { base_path = dir } to prefs get configured
     if configured is Exception
         message = "settings: " + configured.message
         settings_dir = dir
     if configured is not Exception, settings_dir = configured.base_path
-    emit LoadKeybindings to this
-    emit LoadSettings to this get loaded
+    send LoadKeybindings to this
+    send LoadSettings to this get loaded
     return loaded
 
 LoadKeybindings =>
-    emit Exists { path = "keybindings.json" } to prefs get there
+    send Exists { path = "keybindings.json" } to prefs get there
     text = null
     if there is not Exception and there.is_file
-        emit ReadFile { path = "keybindings.json" } to prefs get read
+        send ReadFile { path = "keybindings.json" } to prefs get read
         if read is not Exception, text = read.content
-    emit ReadBindings { text = text } to this get table
+    send ReadBindings { text = text } to this get table
     keytable = table
     if table.problem ≠ "", message = table.problem
     return table
 
 LoadSettings =>
-    emit Exists { path = "settings.json" } to prefs get there
+    send Exists { path = "settings.json" } to prefs get there
     text = null
     if there is not Exception and there.is_file
-        emit ReadFile { path = "settings.json" } to prefs get read
+        send ReadFile { path = "settings.json" } to prefs get read
         if read is not Exception, text = read.content
-    emit ReadSettings { text = text } to this get read_back
+    send ReadSettings { text = text } to this get read_back
     settings = read_back.values
     if read_back.problem ≠ "", message = read_back.problem
     return read_back
@@ -345,9 +345,9 @@ ReadScreen =>
     if term = null, return ScreenRead { screen = null }
     size = "" + cols + "x" + rows
     if size_told ≠ size and cols > 0 and rows > 0
-        emit Resize { id = term.id, cols = cols, rows = rows } to shells
+        send Resize { id = term.id, cols = cols, rows = rows } to shells
         size_told = size
-    emit Screen { id = term.id, scroll = scroll } to shells get screen
+    send Screen { id = term.id, scroll = scroll } to shells get screen
     if screen is Exception, return ScreenRead { screen = null }
     | Scrolled no further than there was.
     scroll = screen.scrolled
@@ -355,15 +355,15 @@ ReadScreen =>
 
 Render =>
     if not running, return Skipped
-    emit ReadScreen to this get read
+    send ReadScreen to this get read
     if read.screen ≠ null
         last_screen = read.screen
         | Called after what its program calls itself.
         if read.screen.title ≠ "", term = term + { label = read.screen.title }
-    emit State to this get state
-    emit Frame { state = state, screen = read.screen } to this get frame
-    emit Draw { id = wid, overlays = frame.overlays, cursor_row = frame.cursor_row, cursor_col = frame.cursor_col } to win
+    send State to this get state
+    send Frame { state = state, screen = read.screen } to this get frame
+    send Draw { id = wid, overlays = frame.overlays, cursor_row = frame.cursor_row, cursor_col = frame.cursor_col } to win
     title = "console"
     if term ≠ null, title = term.label + " — console"
-    emit Title { id = wid, text = title } to win
+    send Title { id = wid, text = title } to win
     return Rendered
