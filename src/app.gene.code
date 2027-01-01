@@ -12,6 +12,10 @@
 | terminal, which passes it on the way its program asked for keys. Then the
 | window is drawn again.
 
+link "keys.gene.code" as keys_gene
+link "render.gene.code" as render_gene
+link "settings.gene.code" as settings_gene
+
 type Settings = Object of (Number ∪ String)
 type Cell = { row ∈ Number, col ∈ Number }
 type Selection = { anchor ∈ Cell, head ∈ Cell, dragging ∈ Boolean, … }
