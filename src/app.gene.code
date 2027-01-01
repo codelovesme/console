@@ -85,9 +85,9 @@ UseOrganelles { from ∈ String } =>
     prefs = linked.fs
     vars = linked.env
     texts = linked.strings
-    send SettingsUses { json = linked.json } to this
-    send KeysUses { json = linked.json, strings = linked.strings } to this
-    send RenderUses { strings = linked.strings } to this
+    send SettingsUses { json = linked.json } to settings_gene
+    send KeysUses { json = linked.json, strings = linked.strings } to keys_gene
+    send RenderUses { strings = linked.strings } to render_gene
     return linked
 
 EuglenaHasBeenBorn { cell_name ∈ String, … } =>
@@ -193,7 +193,7 @@ TerminalExited { id ∈ Number, code ∈ Number, … } =>
 | brought back to its live screen. A program on the alternate screen (an
 | editor, the ide) has no scrollback: the scroll keys are its own.
 HandleKey { name ∈ String, text ∈ String, event ∈ String ∪ Null } =>
-    send Keymap { name = name, pending = chord, table = keytable } to this get bound
+    send Keymap { name = name, pending = chord, table = keytable } to keys_gene get bound
     chord = bound.pending
     if chord ≠ "", return Waiting
     command = bound.command as String ∪ Null
@@ -316,7 +316,7 @@ HandleMouse { kind ∈ String, button ∈ Number, row ∈ Number, col ∈ Number
 | The selection's text onto the desktop's clipboard.
 CopySelection =>
     if selection = null or last_screen = null, return Nothing
-    send SelectedText { screen = last_screen, selection = selection } to this get chosen
+    send SelectedText { screen = last_screen, selection = selection } to render_gene get chosen
     if chosen.text = "", return Nothing
     send Copy { text = chosen.text } to win get copied
     if copied ∈ Exception, message = "Copy: " + copied.message
@@ -340,7 +340,7 @@ LoadKeybindings =>
     if there ∉ Exception and there.is_file = true
         send ReadFile { path = "keybindings.json" } to prefs get read
         if read ∉ Exception, text = read.content as String
-    send ReadBindings { text = text } to this get table
+    send ReadBindings { text = text } to keys_gene get table
     keytable = table
     if table.problem ≠ "", message = table.problem
     return table
@@ -351,7 +351,7 @@ LoadSettings =>
     if there ∉ Exception and there.is_file = true
         send ReadFile { path = "settings.json" } to prefs get read
         if read ∉ Exception, text = read.content as String
-    send ReadSettings { text = text } to this get read_back
+    send ReadSettings { text = text } to settings_gene get read_back
     settings = read_back.values
     if read_back.problem ≠ "", message = read_back.problem
     return read_back
@@ -384,7 +384,7 @@ Render =>
         | Called after what its program calls itself.
         if term ≠ null and read.screen.title ≠ "", term = term + { label = read.screen.title }
     send State to this get state
-    send Frame { state = state, screen = read.screen } to this get frame
+    send Frame { state = state, screen = read.screen } to render_gene get frame
     send Draw { id = wid, overlays = frame.overlays, cursor_row = frame.cursor_row, cursor_col = frame.cursor_col } to win
     title = "console"
     if term ≠ null, title = term.label + " — console"

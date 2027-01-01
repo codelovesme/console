@@ -4,10 +4,10 @@
 | program on the alternate screen), a selection, keys from
 | keybindings.json, settings checked, the terminal's end closing it.
 
-link "../src/app.gene.code"
-link "../src/keys.gene.code"
-link "../src/render.gene.code"
-link "../src/settings.gene.code"
+link "../src/app.gene.code" as app_gene
+link "../src/keys.gene.code" as keys_gene
+link "../src/render.gene.code" as render_gene
+link "../src/settings.gene.code" as settings_gene
 
 | The window and strings organelles, and the window, once there are.
 window_lib = null
@@ -21,7 +21,7 @@ Holds { text ∈ String, part ∈ String } =>
 
 | The window's rows, as one text.
 Drawn {} =>
-    send Render to this
+    send Render to app_gene
     send Text { id = window_id } to window_lib get shown
     send Join { value = shown.rows, separator = "\n" } to strings_lib get joined
     return Text { text = joined.value as String }
@@ -36,49 +36,49 @@ WaitFor { part ∈ String, seconds ∈ Number } =>
         send Timestamp {} to core get later
         if later.value - started.value > seconds, return Is { yes = false }
 
-send UseOrganelles { from = "organelles" } to this get lib
+send UseOrganelles { from = "organelles" } to app_gene get lib
 assert lib ∈ Linked
 window_lib = lib.window
 strings_lib = lib.strings
 shells_lib = lib.pty
 config_lib = lib.fs
-send SettingsAt { dir = ".test-config" } to this get first_settings
+send SettingsAt { dir = ".test-config" } to app_gene get first_settings
 assert first_settings.values["font.size"] = 15 and first_settings.values["split.size"] = null
-send Setting { key = "terminal.shell", value = "/bin/sh" } to this
+send Setting { key = "terminal.shell", value = "/bin/sh" } to app_gene
 
 send Open { headless = true, cols = 60, rows = 12 } to window_lib get opened
 assert opened ∈ WindowOpened
 window_id = opened.id as Number
-send Attach { window = window_id, cols = opened.cols as Number, rows = opened.rows as Number } to this
+send Attach { window = window_id, cols = opened.cols as Number, rows = opened.rows as Number } to app_gene
 
 | A shell, typed into: its output is drawn.
-send NewTerminal {} to this get made
+send NewTerminal {} to app_gene get made
 assert made ∈ Opened
-send HandleKey { name = "e", text = "e" } to this
+send HandleKey { name = "e", text = "e" } to app_gene
 loop ch over ["c", "h", "o", " ", "h", "i", "-", "t", "h", "e", "r", "e"]
-    send HandleKey { name = ch, text = ch } to this
-send HandleKey { name = "enter", text = "" } to this
+    send HandleKey { name = ch, text = ch } to app_gene
+send HandleKey { name = "enter", text = "" } to app_gene
 send WaitFor { part = "\nhi-there", seconds = 5 } to this get echoed
 assert echoed.yes
 
 | No tabs, no splits: their keys reach the program.
-send State to this get one_terminal
+send State to app_gene get one_terminal
 assert one_terminal.term ≠ null and one_terminal.term.id = made.id
-send ReadBindings { text = null } to this get defaults_only
+send ReadBindings { text = null } to keys_gene get defaults_only
 assert defaults_only.keys["ctrl+shift+t"] = null and defaults_only.keys["ctrl+shift+d"] = null and defaults_only.keys["ctrl+shift+left"] = null
 
 | Scrolling back: lines printed, a page up shows older ones and says so.
 loop ch over ["s", "e", "q", " ", "1", " ", "4", "0"]
-    send HandleKey { name = ch, text = ch } to this
-send HandleKey { name = "enter", text = "" } to this
+    send HandleKey { name = ch, text = ch } to app_gene
+send HandleKey { name = "enter", text = "" } to app_gene
 send WaitFor { part = "\n40 ", seconds = 5 } to this get counted
 assert counted.yes
-send HandleKey { name = "shift+pageup", text = "" } to this
+send HandleKey { name = "shift+pageup", text = "" } to app_gene
 send Drawn to this get scrolled
 send Holds { text = scrolled.text, part = "lines back" } to this get marked
 assert marked.yes
 | A key goes to the shell, and brings the live screen back.
-send HandleKey { name = "space", text = " " } to this
+send HandleKey { name = "space", text = " " } to app_gene
 send Drawn to this get live
 send Holds { text = live.text, part = "lines back" } to this get still_marked
 assert not still_marked.yes
@@ -86,75 +86,75 @@ assert not still_marked.yes
 | A program on the alternate screen (an editor, the ide) has no
 | scrollback: the scroll keys go to it.
 loop ch over ["p", "r", "i", "n", "t", "f", " ", "'", "\\", "0", "3", "3", "[", "?", "1", "0", "4", "9", "h", "'"]
-    send HandleKey { name = ch, text = ch } to this
-send HandleKey { name = "enter", text = "" } to this
+    send HandleKey { name = ch, text = ch } to app_gene
+send HandleKey { name = "enter", text = "" } to app_gene
 send Timestamp {} to core get alt_at
 on_alternate = false
 loop
     send Drawn to this
-    send ScreenOf to this get alt_try
+    send ScreenOf to app_gene get alt_try
     if alt_try.screen ≠ null and alt_try.screen.alternate = true
         on_alternate = true
         break
     send Timestamp {} to core get alt_now
     if alt_now.value - alt_at.value > 5, break
 assert on_alternate
-send HandleKey { name = "ctrl+shift+up", text = "" } to this get passed
+send HandleKey { name = "ctrl+shift+up", text = "" } to app_gene get passed
 assert passed ∈ Typed
-send HandleKey { name = "shift+pageup", text = "" } to this get passed_page
+send HandleKey { name = "shift+pageup", text = "" } to app_gene get passed_page
 assert passed_page ∈ Typed
 loop ch over ["p", "r", "i", "n", "t", "f", " ", "'", "\\", "0", "3", "3", "[", "?", "1", "0", "4", "9", "l", "'"]
-    send HandleKey { name = ch, text = ch } to this
-send HandleKey { name = "enter", text = "" } to this
+    send HandleKey { name = ch, text = ch } to app_gene
+send HandleKey { name = "enter", text = "" } to app_gene
 
 | A selection, made with the mouse, is the text under it.
 tid = made.id
-send Render to this
-send Hit { row = 2, col = 5 } to this get at_cell
+send Render to app_gene
+send Hit { row = 2, col = 5 } to app_gene get at_cell
 assert at_cell.at ≠ null
-send Hit { row = 50, col = 5 } to this get outside
+send Hit { row = 50, col = 5 } to app_gene get outside
 assert outside.at = null
-send ScreenOf to this get last_screen
+send ScreenOf to app_gene get last_screen
 assert last_screen.screen ≠ null
-send SelectedText { screen = last_screen.screen, selection = { anchor = { row = 0, col = 0 }, head = { row = 0, col = 200 } } } to this get picked
+send SelectedText { screen = last_screen.screen, selection = { anchor = { row = 0, col = 0 }, head = { row = 0, col = 200 } } } to render_gene get picked
 assert picked.text ≠ ""
 
 | Ctrl+Shift+= / - / 0: the letters bigger, smaller, back.
-send HandleKey { name = "ctrl+shift+=", text = "" } to this
-send HandleKey { name = "ctrl+shift+=", text = "" } to this
-send State to this get bigger
+send HandleKey { name = "ctrl+shift+=", text = "" } to app_gene
+send HandleKey { name = "ctrl+shift+=", text = "" } to app_gene
+send State to app_gene get bigger
 assert bigger.font_px = 17
-send HandleKey { name = "ctrl+shift+-", text = "" } to this
-send State to this get smaller
+send HandleKey { name = "ctrl+shift+-", text = "" } to app_gene
+send State to app_gene get smaller
 assert smaller.font_px = 16
-send HandleKey { name = "ctrl+shift+0", text = "" } to this
-send State to this get reset
+send HandleKey { name = "ctrl+shift+0", text = "" } to app_gene
+send State to app_gene get reset
 assert reset.font_px = 15
 
 | keybindings.json: a key of the user's runs its command; a default taken away.
-send ReadBindings { text = "[{ \"key\": \"ctrl+alt+c\", \"command\": \"edit.copy\" }, { \"key\": \"ctrl+shift+c\", \"command\": \"-edit.copy\" }]" } to this get mine
+send ReadBindings { text = "[{ \"key\": \"ctrl+alt+c\", \"command\": \"edit.copy\" }, { \"key\": \"ctrl+shift+c\", \"command\": \"-edit.copy\" }]" } to keys_gene get mine
 assert mine.keys["ctrl+alt+c"] = "edit.copy" and mine.keys["ctrl+shift+c"] = null
 assert mine.keys["ctrl+tab"] = null
-send ReadBindings { text = "[{ \"key\": \"ctrl+shift+t\", \"command\": \"tab.new\" }]" } to this get old_command
+send ReadBindings { text = "[{ \"key\": \"ctrl+shift+t\", \"command\": \"tab.new\" }]" } to keys_gene get old_command
 assert old_command.problem = "keybindings.json: entry 1: no command \"tab.new\""
 | Settings: a bad value falls back, and says which.
-send ReadSettings { text = "{ \"font.size\": 2, \"split.size\": 30 }" } to this get checked
+send ReadSettings { text = "{ \"font.size\": 2, \"split.size\": 30 }" } to settings_gene get checked
 assert checked.values["font.size"] = 15 and checked.values["split.size"] = null
 assert checked.problem = "settings.json: using the default for font.size (6 to 96)"
 
 | `console -e program`: the terminal runs a program, not the shell, and
 | is called after it.
-send NewTerminal { run = "printf 'ran-%s\\n' \$((40 + 2)); sleep 5", title = "demo" } to this get ran
+send NewTerminal { run = "printf 'ran-%s\\n' \$((40 + 2)); sleep 5", title = "demo" } to app_gene get ran
 assert ran ∈ Opened
 send Close { id = tid } to shells_lib
 send WaitFor { part = "ran-42", seconds = 5 } to this get ran_shown
 assert ran_shown.yes
-send State to this get ran_state
+send State to app_gene get ran_state
 assert ran_state.term ≠ null and ran_state.term.label = "demo"
 
 | The terminal's program ends: the console closes.
-send TerminalExited { id = tid, code = 0 } to this get not_ours
+send TerminalExited { id = tid, code = 0 } to app_gene get not_ours
 assert not_ours ∈ Nothing
-send TerminalExited { id = ran.id, code = 0 } to this get ended
+send TerminalExited { id = ran.id, code = 0 } to app_gene get ended
 assert ended ∈ Closed
 send RemoveDir { path = "." } to config_lib
