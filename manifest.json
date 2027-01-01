@@ -11,5 +11,5 @@
   },
   "runtime": "native",
   "title": "console",
-  "code": ">=2.16.0"
+  "code": ">=3.0.0"
 }

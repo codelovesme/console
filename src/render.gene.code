@@ -5,13 +5,25 @@
 | The window is the one terminal's screen, in the colours its program gave,
 | the selection over it.
 
+type Cell = { row ∈ Number, col ∈ Number }
+type Selection = { anchor ∈ Cell, head ∈ Cell, … }
+type Line = Array of { text ∈ String, … }
+type TerminalScreen = {
+    lines ∈ Array of Line
+    cursor_row ∈ Number
+    cursor_col ∈ Number
+    cursor_visible ∈ Boolean
+    scrolled ∈ Number
+    …
+}
+
 texts = null
-RenderUses { strings } =>
+RenderUses { strings ∈ Any } =>
     texts = strings
     return Using
 
 | The text of screen row `line` (a list of spans), whole.
-LineText { line } =>
+LineText { line ∈ Line ∪ Null } =>
     out = ""
     if line = null, return Text { text = out }
     loop span over line
@@ -20,7 +32,7 @@ LineText { line } =>
 
 | `selection` (`{ anchor, head }`, each `{ row, col }`, either order) as runs,
 | row by row: `{ row, first, last }`, `last` not included.
-Runs { selection, rows, cols } =>
+Runs { selection ∈ Selection, rows ∈ Number, cols ∈ Number } =>
     a = selection.anchor
     b = selection.head
     if b.row < a.row or (b.row = a.row and b.col < a.col)
@@ -39,29 +51,36 @@ Runs { selection, rows, cols } =>
     return Runs { runs = runs }
 
 | `text` without the spaces at its end.
-TrimEnd { text } =>
-    emit Length { value = text } to core get { value as size }
-    stop = size
+TrimEnd { text ∈ String } =>
+    send Length { value = text } to texts get size
+    stop = size.value as Number
     loop
         if stop = 0 or text[stop - 1] ≠ " ", break
         stop = stop - 1
     return Text { text = text[0, stop) }
 
 | The selected text of `screen`, rows joined by newlines, trailing spaces off.
-SelectedText { screen, selection } =>
-    emit Length { value = screen.lines } to core get { value as rows }
-    emit Runs { selection = selection, rows = rows, cols = 100000 } to this get runs
+SelectedText { screen ∈ TerminalScreen, selection ∈ Selection } =>
+    rows = 0
+    loop line over screen.lines
+        rows += 1
+    send Runs { selection = selection, rows = rows, cols = 100000 } to this get runs
     lines = []
     loop run over runs.runs
-        emit LineText { line = screen.lines[run.row] } to this get row_text
-        emit TrimEnd { text = row_text.text[run.first, run.last) } to this get kept
+        send LineText { line = screen.lines[run.row] } to this get row_text
+        send TrimEnd { text = row_text.text[run.first, run.last) } to this get kept
         lines += kept.text
-    emit Join { value = lines, separator = "\n" } to texts get joined
-    return Text { text = joined.value }
+    send Join { value = lines, separator = "\n" } to texts get joined
+    return Text { text = joined.value as String }
 
 | A terminal's screen in `pane`: each row's spans in the terminal's own
 | colours, the selection over them, and its cursor when it has the keys.
-TerminalRows { pane, screen, focused, selection } =>
+TerminalRows {
+    pane ∈ { x ∈ Number, y ∈ Number, width ∈ Number, height ∈ Number }
+    screen ∈ TerminalScreen ∪ Null
+    focused ∈ Boolean
+    selection ∈ Selection ∪ Null
+} =>
     out = []
     if screen = null, return PaneView { overlays = out }
     loop i, line over screen.lines
@@ -71,23 +90,23 @@ TerminalRows { pane, screen, focused, selection } =>
                 spans += span + { style = "plain" }
             out += { row = pane.y + i, col = pane.x, spans = spans }
     if selection ≠ null
-        emit Runs { selection = selection, rows = pane.height, cols = pane.width } to this get runs
+        send Runs { selection = selection, rows = pane.height, cols = pane.width } to this get runs
         loop run over runs.runs
-            emit LineText { line = screen.lines[run.row] } to this get row_text
+            send LineText { line = screen.lines[run.row] } to this get row_text
             text = row_text.text[run.first, run.last)
-            emit Length { value = text } to core get { value as size }
             out += { row = pane.y + run.row, col = pane.x + run.first, spans = [{ text = text, width = run.last - run.first, style = "selected_focus" }] }
     view = PaneView { overlays = out }
     if focused and screen.cursor_visible
         view = view + { cursor_row = pane.y + screen.cursor_row, cursor_col = pane.x + screen.cursor_col }
     if screen.scrolled > 0
         note = " ↑ " + screen.scrolled + " lines back "
-        emit Length { value = note } to core get { value as note_size }
+        send Length { value = note } to texts get size
+        note_size = size.value as Number
         view = view + { overlays = out + [{ row = pane.y, col = pane.x + pane.width - note_size, spans = [{ text = note, style = "status" }] }] }
     return view
 
 | Everything: the terminal over the whole window, and its cursor.
-Frame { state, screen } =>
+Frame { state ∈ { cols ∈ Number, rows ∈ Number, selection ∈ Selection ∪ Null, … }, screen ∈ TerminalScreen ∪ Null } =>
     pane = { x = 0, y = 0, width = state.cols, height = state.rows }
-    emit TerminalRows { pane = pane, screen = screen, focused = true, selection = state.selection } to this get rows
+    send TerminalRows { pane = pane, screen = screen, focused = true, selection = state.selection } to this get rows
     return Screen { overlays = rows.overlays, cursor_row = rows.cursor_row, cursor_col = rows.cursor_col }

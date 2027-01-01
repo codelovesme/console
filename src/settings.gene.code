@@ -30,15 +30,15 @@ strings_keys = ["font.family", "font.bold", "terminal.shell"]
 | The `json` organelle, handed over when the console links it.
 parser = null
 
-SettingsUses { json } =>
+SettingsUses { json ∈ Any } =>
     parser = json
     return Using
 
 | `text` (the file, or null when there is none) as settings: every setting
 | with a good value, and what was wrong (`""` when nothing was).
-ReadSettings { text } =>
+ReadSettings { text ∈ String ∪ Null } =>
     if text = null, return Prefs { values = defaults, problem = "" }
-    emit Parse { text = text } to parser get parsed
+    send Parse { text = text } to parser get parsed
     if parsed ∈ Exception
         return Prefs { values = defaults, problem = "settings.json is not valid JSON — using the defaults" }
     given = parsed.value
@@ -48,8 +48,8 @@ ReadSettings { text } =>
     wrong = []
     loop track over numbers
         n = given[track.key]
-        good = n ∈ Number
-        if good, good = n ≥ track.least and n ≤ track.most
+        good = false
+        if n ∈ Number, good = n ≥ track.least and n ≤ track.most
         if good, values = values + { "$track.key" = n }
         if n ≠ null and not good, wrong += track.key + " (" + track.least + " to " + track.most + ")"
     loop key over strings_keys
@@ -63,6 +63,6 @@ ReadSettings { text } =>
     return Prefs { values = values, problem = problem }
 
 | `values` as the text of settings.json.
-WriteSettings { values } =>
-    emit Stringify { value = values, pretty = true } to parser get text
-    return SettingsText { text = text.value + "\n" }
+WriteSettings { values ∈ Object } =>
+    send Stringify { value = values, pretty = true } to parser get text
+    return SettingsText { text = (text.value as String) + "\n" }
